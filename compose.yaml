@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: credits
+      POSTGRES_USER: credits
+      POSTGRES_PASSWORD: credits
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/001_schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U credits -d credits"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://credits:credits@db:5432/credits
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+  test-db:
+    image: postgres:17-alpine
+    profiles: [test]
+    environment:
+      POSTGRES_DB: credits_test
+      POSTGRES_USER: credits
+      POSTGRES_PASSWORD: credits
+    volumes:
+      - ./sql/001_schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U credits -d credits_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  tests:
+    profiles: [test]
+    build:
+      context: .
+      target: test
+    environment:
+      DATABASE_URL: postgresql://credits:credits@test-db:5432/credits_test
+      TEST_DATABASE_URL: postgresql://credits:credits@test-db:5432/credits_test
+    depends_on:
+      test-db:
+        condition: service_healthy
+    command: ["uv", "run", "--no-sync", "pytest", "-q"]
+volumes:
+  pgdata:
